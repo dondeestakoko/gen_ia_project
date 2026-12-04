@@ -33,7 +33,7 @@ def _require_api_key() -> str:
 
 
 def main() -> None:
-    llm_model = os.getenv("GEMINI_LLM_MODEL", "gemini-4-hydrogen")
+    llm_model = os.getenv("GEMINI_LLM_MODEL", "gemini-3.5-flash-lite")
     embedding_model = os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
     default_chunk_size = int(os.getenv("RAG_CHUNK_SIZE", "1200"))
     default_chunk_overlap = int(os.getenv("RAG_CHUNK_OVERLAP", "200"))

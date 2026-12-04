@@ -5,7 +5,7 @@ Assistant Python de support technique basé sur un pipeline **RAG (Retrieval-Aug
 ## Stack technique
 
 - **Python** : 3.11+ (géré via `uv`)
-- **LLM** : Google Gemini API (`gemini-4-hydrogen`) via `google-genai` (Interactions API)
+- **LLM** : Google Gemini API (`gemini-3.5-flash-lite`) via `google-genai` (Interactions API)
 - **Embeddings** : `gemini-embedding-001`
 - **Base vectorielle** : Qdrant en mode local persistant (`data/qdrant_db/`)
 - **Base de tickets** : SQLite (`data/tickets.db`)

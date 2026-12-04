@@ -63,7 +63,7 @@ class RAGGenerator:
     def __init__(
         self,
         api_key: str | None = None,
-        model: str = "gemini-4-hydrogen",
+        model: str = "gemini-3.5-flash-lite",
         prompts_dir: Path = Path("prompts"),
         prompt_version: str = "v2",
     ) -> None:

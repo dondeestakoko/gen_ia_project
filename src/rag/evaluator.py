@@ -39,7 +39,7 @@ class EvalConfig:
     top_k: int
     prompt_version: str = "v2"
     embedding_model: str = "gemini-embedding-001"
-    llm_model: str = "gemini-4-hydrogen"
+    llm_model: str = "gemini-3.5-flash-lite"
 
     @property
     def collection_name(self) -> str:
