@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 
 from src.ingestion.download_docs import download_fastapi_corpus
 from src.ingestion.indexer import run_ingestion
+from src.rag.evaluator import run_comparison
 from src.rag.generator import RAGGenerator
 from src.rag.retriever import QdrantRetriever
 from src.tools.tickets import creer_ticket, lister_tickets
@@ -75,6 +76,9 @@ def main() -> None:
 
     ticket_sub.add_parser("list", help="Liste tous les tickets enregistrés.")
 
+    p_eval = subparsers.add_parser("eval", help="Lance le benchmark RAG comparatif sur data/eval/questions.jsonl.")
+    p_eval.add_argument("--eval-file", type=Path, default=Path("data/eval/questions.jsonl"))
+
     args = parser.parse_args()
 
     if args.command == "download":
@@ -133,6 +137,16 @@ def main() -> None:
             tickets = lister_tickets(db_path=tickets_db_path)
             print(json.dumps(tickets, indent=2, ensure_ascii=False))
         return
+
+    if args.command == "eval":
+        api_key = _require_api_key()
+        run_comparison(
+            eval_path=args.eval_file,
+            corpus_dir=corpus_dir,
+            qdrant_path=qdrant_path,
+            prompts_dir=prompts_dir,
+            api_key=api_key,
+        )
 
 
 if __name__ == "__main__":
