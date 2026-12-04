@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Assistant support local data & logs
+data/qdrant_db/
+data/tickets.db
+logs/
+*.sqlite
+*.sqlite3
+
