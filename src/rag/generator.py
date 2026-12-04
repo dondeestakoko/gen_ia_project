@@ -13,6 +13,7 @@ from google import genai
 from src.rag.retriever import RetrievedChunk
 
 _CITATION_RE = re.compile(r"\[source:\s*([^\]]+)\]")
+_RETRY_IN_RE = re.compile(r"retry in (\d+(?:\.\d+)?)s", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -93,8 +94,8 @@ class RAGGenerator:
             model=self.model,
         )
 
-    def _call_llm_with_retry(self, user_input: str, max_retries: int = 4) -> str:
-        delay = 2.0
+    def _call_llm_with_retry(self, user_input: str, max_retries: int = 6) -> str:
+        delay = 5.0
         for attempt in range(max_retries):
             try:
                 interaction = self.client.interactions.create(
@@ -104,10 +105,14 @@ class RAGGenerator:
                     store=False,
                 )
                 return (interaction.output_text or "").strip()
-            except Exception:
+            except Exception as exc:
                 if attempt == max_retries - 1:
                     raise
-                time.sleep(delay)
-                delay *= 2
+                msg = str(exc)
+                match = _RETRY_IN_RE.search(msg)
+                wait_s = float(match.group(1)) + 3.0 if match else (62.0 if "429" in msg else delay)
+                print(f"Rate limit LLM (tentative {attempt + 1}/{max_retries}), pause {wait_s:.0f}s...")
+                time.sleep(wait_s)
+                delay = min(delay * 2, 65.0)
         raise RuntimeError("Échec inattendu de la génération LLM.")
 

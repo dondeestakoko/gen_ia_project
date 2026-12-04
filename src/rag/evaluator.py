@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from google import genai
+from qdrant_client import QdrantClient
 
 from src.ingestion.indexer import run_ingestion
 from src.rag.generator import RAGGenerator
@@ -25,6 +26,7 @@ _REFUSAL_MARKERS = (
 )
 
 _JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
+_RETRY_IN_RE = re.compile(r"retry in (\d+(?:\.\d+)?)s", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -46,17 +48,17 @@ class EvalConfig:
 
 DEFAULT_CONFIGS: list[EvalConfig] = [
     EvalConfig(
-        name="config_A_small_k3",
-        chunk_size=500,
-        chunk_overlap=100,
+        name="config_A_k3",
+        chunk_size=1200,
+        chunk_overlap=200,
         top_k=3,
         prompt_version="v2",
     ),
     EvalConfig(
-        name="config_B_medium_k5",
+        name="config_B_k8",
         chunk_size=1200,
         chunk_overlap=200,
-        top_k=5,
+        top_k=8,
         prompt_version="v2",
     ),
 ]
@@ -134,8 +136,8 @@ Extraits fournis au modèle :
 Réponse générée à évaluer :
 {generated_answer}
 """
-    delay = 2.0
-    for attempt in range(4):
+    delay = 5.0
+    for attempt in range(6):
         try:
             interaction = client.interactions.create(
                 model=model,
@@ -158,12 +160,26 @@ Réponse générée à évaluer :
                 "hallucination": True,
                 "justification": f"Sortie JSON juge invalide : {raw[:150]}",
             }
-        except Exception:
-            if attempt == 3:
+        except Exception as exc:
+            if attempt == 5:
                 raise
-            time.sleep(delay)
-            delay *= 2
+            msg = str(exc)
+            match = _RETRY_IN_RE.search(msg)
+            wait_s = float(match.group(1)) + 3.0 if match else (62.0 if "429" in msg else delay)
+            print(f"Rate limit juge LLM (tentative {attempt + 1}/6), pause {wait_s:.0f}s...")
+            time.sleep(wait_s)
+            delay = min(delay * 2, 65.0)
     raise RuntimeError("Échec du juge LLM.")
+
+
+def _collection_exists(qdrant_path: Path, collection_name: str) -> bool:
+    if not qdrant_path.exists():
+        return False
+    client = QdrantClient(path=str(qdrant_path))
+    try:
+        return bool(client.collection_exists(collection_name))
+    finally:
+        client.close()
 
 
 def evaluate_config(
@@ -173,11 +189,11 @@ def evaluate_config(
     qdrant_path: Path = Path("data/qdrant_db"),
     prompts_dir: Path = Path("prompts"),
     api_key: str | None = None,
-    reindex: bool = True,
+    reindex: bool = False,
 ) -> dict[str, object]:
     """Ingère (si besoin) et évalue une configuration RAG sur toutes les questions."""
     ingestion_stats: dict[str, object] = {}
-    if reindex:
+    if reindex or not _collection_exists(qdrant_path, config.collection_name):
         ingestion_stats = run_ingestion(
             corpus_dir=corpus_dir,
             qdrant_path=qdrant_path,
@@ -187,6 +203,8 @@ def evaluate_config(
             embedding_model=config.embedding_model,
             api_key=api_key,
         )
+    else:
+        ingestion_stats = {"collection": config.collection_name, "reused_existing_index": True}
 
     retriever = QdrantRetriever(
         qdrant_path=qdrant_path,
@@ -314,7 +332,7 @@ def run_comparison(
             qdrant_path=qdrant_path,
             prompts_dir=prompts_dir,
             api_key=api_key,
-            reindex=True,
+            reindex=False,
         )
         out_file = output_dir / f"{cfg.name}.json"
         out_file.write_text(
